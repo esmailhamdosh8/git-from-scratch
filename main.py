@@ -57,6 +57,43 @@ def ls_tree(sha, name_only=False):
             out.write(f"{mode.zfill(6)} {entry_type} {entry_sha}\t".encode())
         out.write(name + b"\n")
 
+def tree_sort_key(entry):
+    mode, name, _ = entry
+    return name + b"/" if mode == "40000" else name
+
+
+def write_tree(directory=b".", is_root=True):
+    entries = []
+    for item in os.scandir(directory):
+        if item.name == b".git":
+            continue
+
+        if item.is_dir():
+            mode = "40000"
+            sha = write_tree(item.path, is_root=False)
+            if sha is None:
+                continue
+        elif item.is_file():
+            mode = "100644"
+            with open(item.path, "rb") as f:
+                sha = hash_object("blob", f.read(), write=True)
+        else:
+            continue
+
+        entries.append((mode, item.name, sha))
+
+    if not entries and not is_root:
+        return None
+
+    entries.sort(key=tree_sort_key)
+    content = b"".join(
+        mode.encode() + b" " + name + b"\0" + bytes.fromhex(sha)
+        for mode, name, sha in entries
+    )
+    return hash_object("tree", content, write=True)
+
+
+
 def main():
     command = sys.argv[1]
     if command == "init":
@@ -90,6 +127,8 @@ def main():
         if len(shas) != 1:
             raise RuntimeError("usage: ls-tree [--name-only] <tree>")
         ls_tree(shas[0], name_only)
+    elif command == "write-tree":
+        print(write_tree())
     else:
         raise RuntimeError(f"Unknown command {command}")
 
