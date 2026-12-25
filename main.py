@@ -68,13 +68,16 @@ def write_tree(directory=b".", is_root=True):
         if item.name == b".git":
             continue
 
-        if item.is_dir():
+        if item.is_symlink():
+            mode = "120000"
+            sha = hash_object("blob", os.readlink(item.path), write=True)
+        elif item.is_dir():
             mode = "40000"
             sha = write_tree(item.path, is_root=False)
             if sha is None:
                 continue
         elif item.is_file():
-            mode = "100644"
+            mode = "100755" if item.stat().st_mode & 0o100 else "100644"
             with open(item.path, "rb") as f:
                 sha = hash_object("blob", f.read(), write=True)
         else:
