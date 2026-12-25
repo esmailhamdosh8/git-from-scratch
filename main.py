@@ -16,9 +16,15 @@ def read_object(sha):
 
     return obj_type.decode(), content
 
-def hash_object(obj_type, content):
+def hash_object(obj_type, content, write=False):
     data = f"{obj_type} {len(content)}\0".encode() + content
     sha1 = hashlib.sha1(data).hexdigest()
+    if write:
+        path = f".git/objects/{sha1[:2]}/{sha1[2:]}"
+        if not os.path.exists(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(zlib.compress(data))
     return sha1
     
 
@@ -38,11 +44,13 @@ def main():
         sys.stdout.buffer.write(content)
     elif command == "hash-object":
         args = sys.argv[2:]
-        if len(args) != 1:
-            raise RuntimeError("usage: hash-object <file>")
-        with open(args[0], "rb") as f:
+        write = "-w" in args
+        files = [a for a in args if a != "-w"]
+        if len(files) != 1:
+            raise RuntimeError("usage: hash-object [-w] <file>")
+        with open(files[0], "rb") as f:
             content = f.read()
-        print(hash_object("blob", content))
+        print(hash_object("blob", content, write))
     else:
         raise RuntimeError(f"Unknown command {command}")
 
