@@ -2,6 +2,9 @@ import sys
 import os
 import zlib
 import hashlib
+import time
+
+IDENTITY = "John Doe <john@example.com>"
 
 def read_object(sha):
     path = f".git/objects/{sha[:2]}/{sha[2:]}"
@@ -96,6 +99,19 @@ def write_tree(directory=b".", is_root=True):
     return hash_object("tree", content, write=True)
 
 
+def commit_tree(tree_sha, parents, message):
+    signature = f"{IDENTITY} {int(time.time())} +0000"
+
+    lines = [f"tree {tree_sha}"]
+    lines += [f"parent {parent}" for parent in parents]
+    lines += [
+        f"author {signature}",
+        f"committer {signature}",
+        "",
+        message,
+    ]
+    content = "\n".join(lines) + "\n"
+    return hash_object("commit", content.encode(), write=True)
 
 def main():
     command = sys.argv[1]
@@ -132,6 +148,32 @@ def main():
         ls_tree(shas[0], name_only)
     elif command == "write-tree":
         print(write_tree())
+    elif command == "commit-tree":
+        usage = "usage: commit-tree <tree> [-p <parent>]... -m <message>"
+        args = sys.argv[2:]
+        tree_sha = None
+        parents = []
+        message = None
+
+        i = 0
+        while i < len(args):
+            if args[i] in ("-p", "-m"):
+                if i + 1 >= len(args):
+                    raise RuntimeError(usage)
+                if args[i] == "-p":
+                    parents.append(args[i + 1])
+                else:
+                    message = args[i + 1] if message is None else f"{message}\n\n{args[i + 1]}"
+                i += 2
+            elif tree_sha is None:
+                tree_sha = args[i]
+                i += 1
+            else:
+                raise RuntimeError(usage)
+
+        if tree_sha is None or message is None:
+            raise RuntimeError(usage)
+        print(commit_tree(tree_sha, parents, message))
     else:
         raise RuntimeError(f"Unknown command {command}")
 
