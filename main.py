@@ -28,6 +28,35 @@ def hash_object(obj_type, content, write=False):
     return sha1
     
 
+def parse_tree(content):
+    entries = []
+    pos = 0
+    while pos < len(content):
+        space = content.index(b" ", pos)
+        null = content.index(b"\0", space)
+
+        mode = content[pos:space].decode()
+        name = content[space + 1:null]
+        sha = content[null + 1:null + 21].hex()
+
+        entries.append((mode, name, sha))
+        pos = null + 21
+
+    return entries
+
+
+def ls_tree(sha, name_only=False):
+    obj_type, content = read_object(sha)
+    if obj_type != "tree":
+        raise RuntimeError(f"{sha} is a {obj_type}, not a tree")
+
+    out = sys.stdout.buffer
+    for mode, name, entry_sha in parse_tree(content):
+        if not name_only:
+            entry_type = {"40000": "tree", "160000": "commit"}.get(mode, "blob")
+            out.write(f"{mode.zfill(6)} {entry_type} {entry_sha}\t".encode())
+        out.write(name + b"\n")
+
 def main():
     command = sys.argv[1]
     if command == "init":
@@ -40,8 +69,11 @@ def main():
     elif command == "cat-file":
         if len(sys.argv) != 4 or sys.argv[2] != "-p":
             raise RuntimeError("usage: cat-file -p <object>")
-        _, content = read_object(sys.argv[3])
-        sys.stdout.buffer.write(content)
+        obj_type, content = read_object(sys.argv[3])
+        if obj_type == "tree":
+            ls_tree(sys.argv[3])
+        else:
+            sys.stdout.buffer.write(content)
     elif command == "hash-object":
         args = sys.argv[2:]
         write = "-w" in args
@@ -51,6 +83,13 @@ def main():
         with open(files[0], "rb") as f:
             content = f.read()
         print(hash_object("blob", content, write))
+    elif command == "ls-tree":
+        args = sys.argv[2:]
+        name_only = "--name-only" in args
+        shas = [a for a in args if a != "--name-only"]
+        if len(shas) != 1:
+            raise RuntimeError("usage: ls-tree [--name-only] <tree>")
+        ls_tree(shas[0], name_only)
     else:
         raise RuntimeError(f"Unknown command {command}")
 
