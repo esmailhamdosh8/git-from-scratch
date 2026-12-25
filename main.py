@@ -1,6 +1,7 @@
 import sys
 import os
 import zlib
+import hashlib
 
 def read_object(sha):
     path = f".git/objects/{sha[:2]}/{sha[2:]}"
@@ -15,6 +16,11 @@ def read_object(sha):
 
     return obj_type.decode(), content
 
+def hash_object(obj_type, content):
+    data = f"{obj_type} {len(content)}\0".encode() + content
+    sha1 = hashlib.sha1(data).hexdigest()
+    return sha1
+    
 
 def main():
     command = sys.argv[1]
@@ -30,6 +36,13 @@ def main():
             raise RuntimeError("usage: cat-file -p <object>")
         _, content = read_object(sys.argv[3])
         sys.stdout.buffer.write(content)
+    elif command == "hash-object":
+        args = sys.argv[2:]
+        if len(args) != 1:
+            raise RuntimeError("usage: hash-object <file>")
+        with open(args[0], "rb") as f:
+            content = f.read()
+        print(hash_object("blob", content))
     else:
         raise RuntimeError(f"Unknown command {command}")
 
